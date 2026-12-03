@@ -210,6 +210,7 @@ function ImportExcelPage() {
   });
   const [aplicandoBulkBancario, setAplicandoBulkBancario] = useState(false);
   const [creandoSeleccionadosBancario, setCreandoSeleccionadosBancario] = useState(false);
+  const [eliminandoSeleccionadosBancario, setEliminandoSeleccionadosBancario] = useState(false);
   const [gastoBancarioProcesandoId, setGastoBancarioProcesandoId] = useState("");
   const [categorias, setCategorias] = useState([]);
   const [subcategorias, setSubcategorias] = useState([]);
@@ -341,7 +342,9 @@ function ImportExcelPage() {
         formData,
       );
 
-      const gastosImportados = (data.movimientos || []).map(gastoDesdeMovimiento);
+      const gastosImportados = (data.movimientos || [])
+        .map(gastoDesdeMovimiento)
+        .filter((gasto) => gasto.estado !== "ignorado");
 
       setResultado({
         ...data,
@@ -646,19 +649,27 @@ function ImportExcelPage() {
   const eliminarMovimientosBancariosSeleccionados = async () => {
     const movimientosAEliminar = gastosBancariosSeleccionados.filter((id) => {
       const movimiento = gastosBancarios.find((gasto) => gasto._id === id);
-      return movimiento && !movimiento.gastoId;
+      return movimiento && !gastoBancarioFinalizado(movimiento);
     });
 
     const cantidad = movimientosAEliminar.length;
-    if (cantidad === 0) return;
+    if (cantidad === 0) {
+      setMensajeBancario("Los movimientos seleccionados ya no están disponibles para quitar.");
+      return;
+    }
+
+    const tieneGastosCreados = movimientosAEliminar.some((id) => (
+      Boolean(gastosBancarios.find((gasto) => gasto._id === id)?.gastoId)
+    ));
 
     const confirmaEliminar = window.confirm(
-      `Vas a eliminar ${cantidad} movimiento${cantidad === 1 ? "" : "s"} pendiente${cantidad === 1 ? "" : "s"} de esta vista.`,
+      `Vas a quitar ${cantidad} movimiento${cantidad === 1 ? "" : "s"} de esta importación.${tieneGastosCreados ? " Los gastos que ya fueron creados se conservarán." : ""}`,
     );
 
     if (!confirmaEliminar) return;
 
     setMensajeBancario("");
+    setEliminandoSeleccionadosBancario(true);
 
     try {
       await Promise.all(
@@ -672,12 +683,14 @@ function ImportExcelPage() {
       );
       setGastosBancariosSeleccionados([]);
       setMensajeBancario(
-        `${cantidad} movimiento${cantidad === 1 ? "" : "s"} eliminado${cantidad === 1 ? "" : "s"} de pendientes.`,
+        `${cantidad} movimiento${cantidad === 1 ? "" : "s"} quitado${cantidad === 1 ? "" : "s"} de la importación. Los gastos existentes no fueron eliminados.`,
       );
     } catch (apiError) {
       setMensajeBancario(
         obtenerMensajeError(apiError, "No se pudieron eliminar los movimientos seleccionados."),
       );
+    } finally {
+      setEliminandoSeleccionadosBancario(false);
     }
   };
   const armarPayloadGastoBancario = (gasto) => {
@@ -1562,6 +1575,7 @@ function ImportExcelPage() {
             bulk={bulkBancario}
             aplicandoBulk={aplicandoBulkBancario}
             creandoSeleccionados={creandoSeleccionadosBancario}
+            eliminandoSeleccionados={eliminandoSeleccionadosBancario}
             gastoProcesandoId={gastoBancarioProcesandoId}
             onChange={cambiarGastoBancario}
             onCrear={crearGastoBancario}
@@ -2059,6 +2073,7 @@ function TablaGastosBancarios({
   bulk,
   aplicandoBulk,
   creandoSeleccionados,
+  eliminandoSeleccionados,
   gastoProcesandoId,
   onChange,
   onCrear,
@@ -2188,9 +2203,9 @@ function TablaGastosBancarios({
             type="button"
             className="selection-action delete-action"
             onClick={onEliminarSeleccionados}
-            disabled={creandoSeleccionados}
+            disabled={creandoSeleccionados || eliminandoSeleccionados}
           >
-            Eliminar seleccionados
+            {eliminandoSeleccionados ? "Quitando..." : "Quitar de la importación"}
           </button>
         </div>
       )}
