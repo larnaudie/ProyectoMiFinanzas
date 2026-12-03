@@ -92,6 +92,12 @@ test("separa movimiento bancario y gasto real del mes", () => {
     ingresosBancarios: 40000,
     egresosBancarios: 26000,
     resultadoBancario: 14000,
+    ingresosExternos: 40000,
+    egresosExternos: 26000,
+    resultadoExterno: 14000,
+    transferenciasRecibidas: 0,
+    transferenciasEnviadas: 0,
+    resultadoTransferencias: 0,
     gastoReal: 18200,
   });
 });
@@ -171,6 +177,11 @@ test("una transferencia vinculada modifica el ahorro de cada cuenta", () => {
   assert.equal(resumen.USD.ingresosBancarios, 4000);
   assert.equal(resumen.USD.egresosBancarios, 1000);
   assert.equal(resumen.USD.resultadoBancario, 3000);
+  assert.equal(resumen.USD.ingresosExternos, 4000);
+  assert.equal(resumen.USD.egresosExternos, 0);
+  assert.equal(resumen.USD.resultadoExterno, 4000);
+  assert.equal(resumen.USD.transferenciasEnviadas, 1000);
+  assert.equal(resumen.USD.resultadoTransferencias, -1000);
   assert.equal(resumen.UYU.cantidad, 0);
   assert.equal(resumen.UYU.gastoReal, 0);
 });
@@ -307,6 +318,57 @@ test("cada cuenta conserva su ahorro y el consolidado neutraliza los traslados",
   assert.equal(caUyu.UYU.resultadoBancario, 80000);
   assert.equal(consolidado.USD.resultadoBancario, 4000);
   assert.equal(consolidado.UYU.resultadoBancario, -40000);
+  assert.equal(cc.USD.resultadoExterno, 4000);
+  assert.equal(caUsd.USD.resultadoExterno, 0);
+  assert.equal(caUyu.UYU.resultadoExterno, -40000);
+  assert.equal(consolidado.USD.resultadoExterno, 4000);
+  assert.equal(consolidado.UYU.resultadoExterno, -40000);
+});
+
+test("un traslado de ahorro no se presenta como déficit económico", () => {
+  const resumen = resumirMovimientosMensuales({
+    cuentas,
+    periodo: "2026-11",
+    cuentaId: "usd",
+    gastos: [
+      {
+        _id: "saldo-inicial",
+        cuentaId: "usd",
+        fecha: "2026-11-01",
+        estado: "creado",
+        detalle: "Monto Anterior",
+        montoBancario: 10000,
+      },
+      {
+        _id: "sueldo",
+        cuentaId: "usd",
+        fecha: "2026-11-03",
+        estado: "creado",
+        detalle: "Sueldo",
+        montoBancario: 4000,
+      },
+      {
+        _id: "traslado",
+        cuentaId: "usd",
+        fecha: "2026-11-04",
+        estado: "creado",
+        montoBancario: -4000,
+        subcategoriaId: { nombreSubcategoria: "Transf. CA-USD" },
+      },
+      {
+        _id: "gasto",
+        cuentaId: "usd",
+        fecha: "2026-11-05",
+        estado: "creado",
+        montoBancario: -50,
+      },
+    ],
+  });
+
+  assert.equal(resumen.USD.resultadoBancario, -50);
+  assert.equal(resumen.USD.resultadoExterno, 3950);
+  assert.equal(resumen.USD.transferenciasEnviadas, 4000);
+  assert.equal(resumen.USD.resultadoTransferencias, -4000);
 });
 
 test("un traslado interno no altera el flujo general", () => {

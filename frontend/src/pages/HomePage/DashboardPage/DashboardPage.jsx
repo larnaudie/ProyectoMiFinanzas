@@ -612,8 +612,8 @@ function DashboardPage({ embedded = false }) {
             return;
           }
 
-          const entrada = numeroFinito(resumen.ingresosBancarios);
-          const salida = numeroFinito(resumen.egresosBancarios);
+          const entrada = numeroFinito(resumen.ingresosExternos);
+          const salida = numeroFinito(resumen.egresosExternos);
           const resultado = Number((entrada - salida).toFixed(2));
           resultadosAnteriores.push(resultado);
           const ventana = resultadosAnteriores.slice(-3);
@@ -641,7 +641,7 @@ function DashboardPage({ embedded = false }) {
             )),
             datasets: [
               {
-                label: "Entradas",
+                label: "Ingresos externos",
                 data: entradas,
                 borderColor: "#176b5b",
                 backgroundColor: "#176b5b",
@@ -654,7 +654,7 @@ function DashboardPage({ embedded = false }) {
                 yAxisID: "y",
               },
               {
-                label: "Salidas",
+                label: "Gastos externos",
                 data: salidas,
                 borderColor: "#d46658",
                 backgroundColor: "#d46658",
@@ -701,13 +701,35 @@ function DashboardPage({ embedded = false }) {
             acumulado.cantidad += numeroFinito(datos?.cantidad);
             acumulado.ingresosBancarios += numeroFinito(datos?.ingresosBancarios);
             acumulado.egresosBancarios += numeroFinito(datos?.egresosBancarios);
+            acumulado.ingresosExternos += numeroFinito(datos?.ingresosExternos);
+            acumulado.egresosExternos += numeroFinito(datos?.egresosExternos);
+            acumulado.transferenciasRecibidas += numeroFinito(
+              datos?.transferenciasRecibidas,
+            );
+            acumulado.transferenciasEnviadas += numeroFinito(
+              datos?.transferenciasEnviadas,
+            );
             return acumulado;
           },
-          { cantidad: 0, ingresosBancarios: 0, egresosBancarios: 0 },
+          {
+            cantidad: 0,
+            ingresosBancarios: 0,
+            egresosBancarios: 0,
+            ingresosExternos: 0,
+            egresosExternos: 0,
+            transferenciasRecibidas: 0,
+            transferenciasEnviadas: 0,
+          },
         );
 
         total.resultadoBancario = Number((
           total.ingresosBancarios - total.egresosBancarios
+        ).toFixed(2));
+        total.resultadoExterno = Number((
+          total.ingresosExternos - total.egresosExternos
+        ).toFixed(2));
+        total.resultadoTransferencias = Number((
+          total.transferenciasRecibidas - total.transferenciasEnviadas
         ).toFixed(2));
         return [moneda, total];
       }),
@@ -720,17 +742,17 @@ function DashboardPage({ embedded = false }) {
 
     const entradasUyu = totalizarCampoEnUyu(
       ahorroDelPeriodoPorMoneda,
-      "ingresosBancarios",
+      "ingresosExternos",
       cotizacionUi.cotizacion,
     );
     const salidasUyu = totalizarCampoEnUyu(
       ahorroDelPeriodoPorMoneda,
-      "egresosBancarios",
+      "egresosExternos",
       cotizacionUi.cotizacion,
     );
     const resultadoUyu = totalizarCampoEnUyu(
       ahorroDelPeriodoPorMoneda,
-      "resultadoBancario",
+      "resultadoExterno",
       cotizacionUi.cotizacion,
     );
     const uyuPorDolar = numeroFinito(
@@ -800,8 +822,8 @@ function DashboardPage({ embedded = false }) {
             }
             const ahorroMes = ahorroPorMes.get(mes.clave)?.[moneda];
             return [
-              numeroFinito(ahorroMes?.ingresosBancarios),
-              numeroFinito(ahorroMes?.egresosBancarios),
+              numeroFinito(ahorroMes?.ingresosExternos),
+              numeroFinito(ahorroMes?.egresosExternos),
             ];
           }),
         ),
@@ -1285,7 +1307,7 @@ function DashboardPage({ embedded = false }) {
             {esCuentaCredito
               ? "Deuda al último cierre"
               : cuentaActual
-                ? "Resultado externo de la cuenta"
+                ? "Movimiento neto de la cuenta"
                 : "Resultado externo por moneda"}
           </span>
           {esCuentaCredito ? (
@@ -1323,13 +1345,23 @@ function DashboardPage({ embedded = false }) {
             })
           ) : monedasDashboard.map((moneda) => {
             const resumen = ahorroDelPeriodoPorMoneda[moneda];
-            const resultado = numeroFinito(resumen?.resultadoBancario);
+            const resultado = numeroFinito(
+              cuentaActual
+                ? resumen?.resultadoBancario
+                : resumen?.resultadoExterno,
+            );
             const disponible = numeroFinito(resumen?.cantidad) > 0;
-            const etiqueta = resultado < 0
-              ? "Déficit"
-              : resultado > 0
-                ? "Ahorro"
-                : "Sin diferencia";
+            const etiqueta = cuentaActual
+              ? resultado < 0
+                ? "Disminución neta"
+                : resultado > 0
+                  ? "Aumento neto"
+                  : "Sin variación"
+              : resultado < 0
+                ? "Déficit"
+                : resultado > 0
+                  ? "Ahorro"
+                  : "Sin diferencia";
 
             return (
               <div className="dashboard-kpi-value" key={moneda}>
@@ -1346,9 +1378,21 @@ function DashboardPage({ embedded = false }) {
                 </strong>
                 {disponible && (
                   <span className="dashboard-kpi-context">
-                    Entradas {formatearMonto(resumen.ingresosBancarios, moneda)}
+                    {cuentaActual ? "Entradas bancarias" : "Ingresos externos"}{" "}
+                    {formatearMonto(
+                      cuentaActual
+                        ? resumen.ingresosBancarios
+                        : resumen.ingresosExternos,
+                      moneda,
+                    )}
                     {" · "}
-                    Salidas {formatearMonto(resumen.egresosBancarios, moneda)}
+                    {cuentaActual ? "Salidas bancarias" : "Gastos externos"}{" "}
+                    {formatearMonto(
+                      cuentaActual
+                        ? resumen.egresosBancarios
+                        : resumen.egresosExternos,
+                      moneda,
+                    )}
                   </span>
                 )}
               </div>
@@ -1360,10 +1404,57 @@ function DashboardPage({ embedded = false }) {
                 ? `Cierre ${formatearFecha(ultimoResumenFiltrado.cierre)}; sin monto real`
                 : "Todavía no hay un resumen dentro del período"
               : cuentaActual
-                ? "Entradas menos todas las salidas bancarias de esta cuenta"
+                ? "Incluye transferencias propias: describe el flujo de la cuenta, no una pérdida económica"
                 : "No es saldo disponible: cada moneda se muestra sin mezclar; el consolidado está arriba"}
           </small>
         </article>
+        {!esCuentaCredito && cuentaActual && (
+          <article>
+            <span>Resultado económico externo</span>
+            {monedasDashboard.map((moneda) => {
+              const resumen = ahorroDelPeriodoPorMoneda[moneda];
+              const resultado = numeroFinito(resumen?.resultadoExterno);
+              const disponible = numeroFinito(resumen?.cantidad) > 0;
+              const etiqueta = resultado < 0
+                ? "Déficit económico"
+                : resultado > 0
+                  ? "Ahorro económico"
+                  : "Sin diferencia";
+
+              return (
+                <div className="dashboard-kpi-value" key={moneda}>
+                  <strong
+                    className={
+                      resultado < 0
+                        ? "dashboard-value-negative"
+                        : "dashboard-value-positive"
+                    }
+                  >
+                    {disponible
+                      ? `${etiqueta}: ${formatearMonto(Math.abs(resultado), moneda)}`
+                      : `Sin datos en ${moneda}`}
+                  </strong>
+                  {disponible && (
+                    <>
+                      <span className="dashboard-kpi-context">
+                        Ingresos externos {formatearMonto(resumen.ingresosExternos, moneda)}
+                        {" · "}
+                        Gastos externos {formatearMonto(resumen.egresosExternos, moneda)}
+                      </span>
+                      <span className="dashboard-kpi-context">
+                        Transferencias netas {formatearMonto(
+                          resumen.resultadoTransferencias,
+                          moneda,
+                        )}
+                      </span>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+            <small>Excluye transferencias entre tus propias cuentas.</small>
+          </article>
+        )}
         <article
           className={pendientesTotales > 0 ? "dashboard-pending-kpi is-clickable" : "dashboard-pending-kpi"}
         >
@@ -1389,11 +1480,11 @@ function DashboardPage({ embedded = false }) {
           <header className="savings-trend-header">
             <div>
               <span className="page-eyebrow">Tendencia financiera</span>
-              <h2 id="savings-trend-title">Ahorro y déficit en el tiempo</h2>
+              <h2 id="savings-trend-title">Resultado económico en el tiempo</h2>
               <p>
-                Entradas y salidas usan la escala izquierda. AVG muestra en la
-                escala derecha el promedio móvil del resultado neto de hasta
-                tres meses.
+                Ingresos y gastos externos usan la escala izquierda. AVG muestra
+                en la escala derecha el promedio móvil del resultado económico
+                de hasta tres meses. Las transferencias propias no alteran esta tendencia.
               </p>
             </div>
             <span className="savings-trend-period">
@@ -1589,13 +1680,13 @@ function DashboardPage({ embedded = false }) {
                 <i className="banking-dot" />
                 {esCuentaCredito
                   ? "Consumos"
-                  : "Entradas bancarias"}
+                  : "Ingresos externos"}
               </span>
               <span>
                 <i className="real-dot" />
                 {esCuentaCredito
                   ? "Pagos y reintegros"
-                  : "Salidas bancarias"}
+                  : "Gastos externos"}
               </span>
             </div>
           </div>
@@ -1622,7 +1713,7 @@ function DashboardPage({ embedded = false }) {
                     <div className="monthly-period-meta">
                       <span>{cantidadMovimientos} movimientos</span>
                       {!esCuentaCredito && ahorrosMes.map(({ moneda, resumen }) => {
-                        const resultado = numeroFinito(resumen.resultadoBancario);
+                        const resultado = numeroFinito(resumen.resultadoExterno);
                         const etiqueta = resultado < 0
                           ? "Déficit"
                           : resultado > 0
@@ -1650,10 +1741,10 @@ function DashboardPage({ embedded = false }) {
                       const ahorroMes = ahorroPorMes.get(claveMes)?.[moneda];
                       const primerMonto = esCuentaCredito
                         ? mes.montoBancario
-                        : numeroFinito(ahorroMes?.ingresosBancarios);
+                        : numeroFinito(ahorroMes?.ingresosExternos);
                       const segundoMonto = esCuentaCredito
                         ? mes.pagosTarjeta
-                        : numeroFinito(ahorroMes?.egresosBancarios);
+                        : numeroFinito(ahorroMes?.egresosExternos);
                       const resultadoTarjeta = mes.saldoTarjeta;
                       const resultadoTarjetaPositivo = resultadoTarjeta < 0;
                       const tarjetaSinVariacion = resultadoTarjeta === 0;
@@ -1695,7 +1786,7 @@ function DashboardPage({ embedded = false }) {
                           <div className="monthly-bars">
                             <div className="monthly-bar-line">
                               <span className="monthly-bar-name">
-                                {esCuentaCredito ? "Consumos" : "Entradas"}
+                                {esCuentaCredito ? "Consumos" : "Ingresos externos"}
                               </span>
                               <span className="monthly-bar-amount">
                                 <strong>
@@ -1723,7 +1814,7 @@ function DashboardPage({ embedded = false }) {
 
                             <div className="monthly-bar-line">
                               <span className="monthly-bar-name">
-                                {esCuentaCredito ? "Pagos" : "Salidas"}
+                                {esCuentaCredito ? "Pagos" : "Gastos externos"}
                               </span>
                               <span className="monthly-bar-amount">
                                 <strong>

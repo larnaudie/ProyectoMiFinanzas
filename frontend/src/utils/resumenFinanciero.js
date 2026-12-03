@@ -22,6 +22,12 @@ const crearResumenMoneda = () => ({
   ingresosBancarios: 0,
   egresosBancarios: 0,
   resultadoBancario: 0,
+  ingresosExternos: 0,
+  egresosExternos: 0,
+  resultadoExterno: 0,
+  transferenciasRecibidas: 0,
+  transferenciasEnviadas: 0,
+  resultadoTransferencias: 0,
   gastoReal: 0,
 });
 
@@ -191,6 +197,24 @@ export const resumirMovimientosMensuales = ({
       if (montoBancario < 0) acumulado.egresosBancarios += Math.abs(montoBancario);
     }
 
+    // El resultado económico siempre separa el dinero que entra o sale del
+    // patrimonio de los simples traslados entre cuentas propias. Esta
+    // distinción evita presentar como "déficit" el envío de ahorro desde una
+    // cuenta corriente hacia una caja de ahorro.
+    if (!esCuentaCredito) {
+      if (esInterno || esAhorro) {
+        if (montoBancario > 0) {
+          acumulado.transferenciasRecibidas += montoBancario;
+        }
+        if (montoBancario < 0) {
+          acumulado.transferenciasEnviadas += Math.abs(montoBancario);
+        }
+      } else {
+        if (montoBancario > 0) acumulado.ingresosExternos += montoBancario;
+        if (montoBancario < 0) acumulado.egresosExternos += Math.abs(montoBancario);
+      }
+    }
+
     // Un pago creado dentro de la tarjeta es neutral. Si el pago bancario fue
     // importado como gasto real, se conserva porque esa es la decisión visible
     // del usuario y los consumos de tarjeta pueden no tener monto real.
@@ -213,6 +237,20 @@ export const resumirMovimientosMensuales = ({
     acumulado.egresosBancarios = redondear(acumulado.egresosBancarios);
     acumulado.resultadoBancario = redondear(
       acumulado.ingresosBancarios - acumulado.egresosBancarios,
+    );
+    acumulado.ingresosExternos = redondear(acumulado.ingresosExternos);
+    acumulado.egresosExternos = redondear(acumulado.egresosExternos);
+    acumulado.resultadoExterno = redondear(
+      acumulado.ingresosExternos - acumulado.egresosExternos,
+    );
+    acumulado.transferenciasRecibidas = redondear(
+      acumulado.transferenciasRecibidas,
+    );
+    acumulado.transferenciasEnviadas = redondear(
+      acumulado.transferenciasEnviadas,
+    );
+    acumulado.resultadoTransferencias = redondear(
+      acumulado.transferenciasRecibidas - acumulado.transferenciasEnviadas,
     );
     acumulado.gastoReal = redondear(acumulado.gastoReal);
   });
